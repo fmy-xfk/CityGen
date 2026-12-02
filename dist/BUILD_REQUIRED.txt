@@ -1,0 +1,4 @@
+The prebuilt JARs from the original archive were not rebuilt because the Gradle distribution
+could not be downloaded in the editing environment. Rebuild this project to produce updated
+Fabric/Forge JARs: run `python build.py` from the project root (JDK 17+ and network access
+for Gradle/dependency downloads may be required).
