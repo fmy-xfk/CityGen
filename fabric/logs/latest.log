@@ -1,0 +1,6 @@
+[20:31:34] [main/INFO]: [STDOUT]: template length=2 width=3 blocks=6
+[20:31:34] [main/INFO]: [STDOUT]: curve length=25.707963267948966
+[20:31:34] [main/INFO]: [STDOUT]: path points=26
+[20:31:34] [main/INFO]: [STDOUT]: path head=[BlockPos{x=0, y=64, z=0}, BlockPos{x=1, y=64, z=0}, BlockPos{x=2, y=64, z=0}, BlockPos{x=3, y=64, z=0}, BlockPos{x=4, y=64, z=0}]
+[20:31:34] [main/INFO]: [STDOUT]: tangent mid=(0.9595496299848146, 0.0, 0.28153953114261815)
+[20:31:34] [main/INFO]: [STDOUT]: z length=3 width=2 blocks=6

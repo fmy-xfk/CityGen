@@ -1,0 +1,79 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'maven-publish'
+}
+
+version = mod_version
+group = maven_group
+
+base {
+	archivesName = archives_base_name
+}
+
+repositories {
+	// Loom 会自动加入 Minecraft / Fabric 所需的仓库，这里只放额外依赖的仓库。
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	// 两个平台统一使用 Mojang official mappings
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+sourceSets.main {
+	// 共享核心：只写一份，Forge 构建同样直接引用这个目录
+	java.srcDir '../common/src/main/java'
+	resources.srcDir '../common/src/main/resources'
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 17
+	it.options.encoding = 'UTF-8'
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_17
+	targetCompatibility = JavaVersion.VERSION_17
+}
+
+jar {
+	from(file('../LICENSE')) {
+		rename { "${it}_${archives_base_name}" }
+	}
+}
+
+// Loom 的成品由 remapJar 输出，最终文件名需要在这里指定
+tasks.named('remapJar') {
+	archiveFileName = "${archives_base_name}-FABRIC-${mod_version}+${minecraft_version}.jar"
+}
+
+tasks.named('remapSourcesJar') {
+	archiveFileName = "${archives_base_name}-FABRIC-${mod_version}+${minecraft_version}-sources.jar"
+}
+
+// configure the maven publication
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	repositories {
+		// Add repositories to publish to here.
+	}
+}
+

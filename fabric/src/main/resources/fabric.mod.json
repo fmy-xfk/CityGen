@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "citygen",
+	"version": "${version}",
+	"name": "CityGen",
+	"description": "Build and manage city roads from reusable templates.",
+	"authors": [
+		"myfrank"
+	],
+	"license": "MIT",
+	"icon": "assets/citygen/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["cn.myfrank.citygen.fabric.CityGenFabric"], "client": ["cn.myfrank.citygen.fabric.CityGenFabricClient"]
+	},
+	"mixins": [
+		"citygen.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.20.1",
+		"java": ">=17",
+		"fabric-api": "*"
+	}
+}
+
