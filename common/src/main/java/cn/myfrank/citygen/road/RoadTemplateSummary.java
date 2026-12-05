@@ -7,27 +7,34 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * 道路模板的“元数据”，可以在客户端与服务端之间传输，不包含模板方块数据。
- *
- * @param name     模板名（文件名）
- * @param axis     模板自身延伸方向（道路在模板里沿 X 还是 Z 方向铺开）
- * @param roadType 道路类型，例如 {@code citygen:double_concrete}
- * @param length   沿 {@link #axis} 方向的长度（方块数）
- * @param width    横截面宽度（方块数）
- * @param height   模板高度
- */
+/** 可在客户端与服务端之间传输的道路模板元数据，不包含结构方块本体。 */
 public record RoadTemplateSummary(
         String name,
         Direction.Axis axis,
         ResourceLocation roadType,
         int length,
         int width,
-        int height
+        int height,
+        Map<ResourceLocation, RoadBlockRole> blockRoles,
+        RoadProfile profile,
+        List<LaneDefinition> lanes
 ) {
     public static final ResourceLocation DEFAULT_ROAD_TYPE = new ResourceLocation("citygen", "double_concrete");
+
+    public RoadTemplateSummary {
+        blockRoles = blockRoles == null ? Map.of() : Map.copyOf(blockRoles);
+        profile = profile == null ? RoadProfile.defaults(width) : profile;
+        lanes = lanes == null ? List.of() : List.copyOf(lanes);
+    }
+
+    public RoadTemplateSummary(String name, Direction.Axis axis, ResourceLocation roadType,
+                               int length, int width, int height) {
+        this(name, axis, roadType, length, width, height, Map.of(), RoadProfile.defaults(width), List.of());
+    }
 
     public CompoundTag toNbt() {
         CompoundTag tag = new CompoundTag();
@@ -37,35 +44,54 @@ public record RoadTemplateSummary(
         tag.putInt("length", length);
         tag.putInt("width", width);
         tag.putInt("height", height);
+        tag.put("profile", profile.toNbt());
+
+        ListTag roles = new ListTag();
+        for (Map.Entry<ResourceLocation, RoadBlockRole> entry : blockRoles.entrySet()) {
+            CompoundTag role = new CompoundTag();
+            role.putString("block", entry.getKey().toString());
+            role.putString("role", entry.getValue().name());
+            roles.add(role);
+        }
+        tag.put("block_roles", roles);
+        ListTag laneList = new ListTag();
+        for (LaneDefinition lane : lanes) laneList.add(lane.toNbt());
+        tag.put("lanes", laneList);
         return tag;
     }
 
     public static RoadTemplateSummary fromNbt(CompoundTag tag) {
         ResourceLocation type = ResourceLocation.tryParse(tag.getString("road_type"));
+        int width = Math.max(1, tag.getInt("width"));
+        Map<ResourceLocation, RoadBlockRole> roles = new LinkedHashMap<>();
+        ListTag roleList = tag.getList("block_roles", Tag.TAG_COMPOUND);
+        for (int i = 0; i < roleList.size(); i++) {
+            CompoundTag role = roleList.getCompound(i);
+            ResourceLocation block = ResourceLocation.tryParse(role.getString("block"));
+            if (block != null) roles.put(block, RoadBlockRole.fromName(role.getString("role")));
+        }
+        List<LaneDefinition> lanes = new ArrayList<>();
+        ListTag laneList = tag.getList("lanes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < laneList.size(); i++) lanes.add(LaneDefinition.fromNbt(laneList.getCompound(i)));
         return new RoadTemplateSummary(
                 tag.getString("name"),
                 "x".equals(tag.getString("axis")) ? Direction.Axis.X : Direction.Axis.Z,
                 type == null ? DEFAULT_ROAD_TYPE : type,
-                Math.max(1, tag.getInt("length")),
-                Math.max(1, tag.getInt("width")),
-                Math.max(1, tag.getInt("height"))
-        );
+                Math.max(1, tag.getInt("length")), width,
+                Math.max(1, tag.getInt("height")), roles,
+                RoadProfile.fromNbt(tag.getCompound("profile"), width), lanes);
     }
 
     public static ListTag listToNbt(List<RoadTemplateSummary> summaries) {
         ListTag list = new ListTag();
-        for (RoadTemplateSummary summary : summaries) {
-            list.add(summary.toNbt());
-        }
+        for (RoadTemplateSummary summary : summaries) list.add(summary.toNbt());
         return list;
     }
 
     public static List<RoadTemplateSummary> listFromNbt(CompoundTag parent, String key) {
         List<RoadTemplateSummary> result = new ArrayList<>();
         ListTag list = parent.getList(key, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            result.add(fromNbt(list.getCompound(i)));
-        }
+        for (int i = 0; i < list.size(); i++) result.add(fromNbt(list.getCompound(i)));
         return result;
     }
 }

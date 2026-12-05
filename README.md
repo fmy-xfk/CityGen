@@ -116,6 +116,9 @@ MDK 里的示例方块 / 物品 / 创造模式标签页 / `ForgeConfigSpec` 都�
 
 当前实现“道路本体”的两件套，路口计算留到后续（存档里已经预留了所需数据）。
 
+两个工具都使用 CityGen 自己的 16×16 图标（模板工具：选中框 + 道路板；建设工具：弯曲道路 + 起终点），
+不再复用 StationBuilder 的素材。
+
 ### 物品
 
 | 物品 id | 用途 |
@@ -137,9 +140,16 @@ MDK 里的示例方块 / 物品 / 创造模式标签页 / `ForgeConfigSpec` 都�
 
 1. 潜行 + 右键打开 GUI，选择一个模板（模板自带的道路类型/延伸方向会一起被选中）。
 2. 右键记录起点（同时记录玩家朝向，作为起点切线）。
-3. 再从另一个方块右键：按 `起点 + 起点朝向 → 终点 + 终点朝向` 计算 `VanillaCurveData`
-   （QUADRATIC），按模板长度切段铺路，随后清空起点。
-4. 建成的道路写入当前维度的 `data/citygen_roads.dat`。
+3. 再从另一个方块右键：按 `起点 + 起点方向 → 终点 + 终点方向` 计算 `VanillaCurveData`
+   （QUADRATIC）。方向按 22.5° 档记录（0° = 东、90° = 南），并像 StationBuilder 的
+   MTR `Rail.getAngles` 一样根据两端连线自动做 180° 翻转。
+4. **连续建设**：本段终点自动成为下一段起点（保留终点方向），可以一直右键延伸；
+   按 **V**（默认键，可在“控制 → CityGen”里修改）停止连续建设，物品 tooltip 会显示当前按键名；
+   也可以潜行 + 右键打开 GUI 后点“清除起点”。
+5. 建设过程中会在世界内显示起点框、目标框、连接曲线以及起点/终点/Δ 坐标和长度文字；
+   曲线与框都以方块中心为基准，每次点击还会在动作栏显示当前段信息和下一段起点。
+6. 曲线处按 1 格横截面铺设，并在半格位置补两侧边缘块，避免整块模板直线弦铺造成的楔形缝隙。
+7. 建成的道路写入当前维度的 `data/citygen_roads.dat`。
 
 ### 目录
 
@@ -161,6 +171,7 @@ common/src/main/java/cn/myfrank/citygen/
 ├── preview/PreviewScene.java        # 选区方块的精简快照（服务端抓取、网络传输）
 └── client/
     ├── RoadTemplateScreen.java, RoadBuilderScreen.java, CityGenClient.java
+    ├── RoadPreviewRenderer.java     # 世界内起点/终点框、连接曲线、坐标文字
     └── preview/
         ├── BlockPreviewRenderer.java   # 离屏 FBO + 原版方块渲染 + 轴箭头叠加
         └── BlockPreviewWidget.java     # 可直接放进 GuiPanel 的预览控件

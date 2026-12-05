@@ -21,6 +21,11 @@ public final class CityGen {
     /** 全模组共用日志器，日志名与模组 id 一致，便于过滤。 */
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+    /** 按键分类的翻译键。 */
+    public static final String KEY_CATEGORY = "key.categories.citygen";
+    /** 停止连续道路建设的按键 id（默认 V，可在控制中修改）。 */
+    public static final String STOP_BUILDING_KEY = "key.citygen.stop_building";
+
     private static Platform platform;
 
     private CityGen() {

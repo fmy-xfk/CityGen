@@ -18,11 +18,23 @@ public final class CityGenCommon {
             String roadType = buf.readUtf();
             BlockPos pos1 = buf.readBlockPos();
             BlockPos pos2 = buf.readBlockPos();
+            String surfaceBlock = buf.readUtf();
+            String sidewalkBlock = buf.readUtf();
+            String curbBlock = buf.readUtf();
+            String markingBlock = buf.readUtf();
+            String decorationBlock = buf.readUtf();
+            int carriagewayWidth = buf.readInt();
+            int sidewalkLeftWidth = buf.readInt();
+            int sidewalkRightWidth = buf.readInt();
+            int laneCount = buf.readInt();
+            double laneWidth = buf.readDouble();
             if (player.getServer() == null) {
                 return;
             }
             player.getServer().execute(() ->
-                    RoadToolActions.saveTemplate(player, name, axis, roadType, pos1, pos2));
+                    RoadToolActions.saveTemplate(player, name, axis, roadType, pos1, pos2,
+                            surfaceBlock, sidewalkBlock, curbBlock, markingBlock, decorationBlock,
+                            carriagewayWidth, sidewalkLeftWidth, sidewalkRightWidth, laneCount, laneWidth));
         });
 
         CityGenNetwork.registerServerReceiver(CityGenNetwork.SELECT_TEMPLATE, (player, buf) -> {

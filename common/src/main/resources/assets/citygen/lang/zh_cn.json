@@ -2,7 +2,6 @@
   "itemGroup.citygen": "城市生成",
   "item.citygen.road_template_tool": "道路模板工具",
   "item.citygen.road_builder_tool": "道路建设工具",
-
   "tooltip.citygen.road_template.line1": "右键：依次设置模板的两个角点（A、B）",
   "tooltip.citygen.road_template.line2": "潜行 + 右键：打开模板编辑器",
   "tooltip.citygen.template.pos1": "角点 A：%s",
@@ -13,7 +12,7 @@
   "tooltip.citygen.road_builder.line3": "潜行 + 右键：选择道路模板",
   "tooltip.citygen.road_builder.template": "模板：%s",
   "tooltip.citygen.road_builder.start": "起点：%s",
-
+  "tooltip.citygen.road_builder.stop": "按 %s 停止连续建设（可在“控制”中修改按键）",
   "gui.citygen.done": "完成",
   "gui.citygen.template.title": "道路模板",
   "gui.citygen.template.pos1": "角点：A %s / B %s",
@@ -30,7 +29,6 @@
   "gui.citygen.road.current": "当前模板：%s",
   "gui.citygen.road.start": "起点：%s",
   "gui.citygen.road.clear_start": "清除起点",
-
   "message.citygen.template.corner1": "角点 A 已设为 %s",
   "message.citygen.template.corner2": "角点 B 已设为 %s",
   "message.citygen.template.saved": "已保存道路模板“%s”（%s x %s）",
@@ -41,5 +39,24 @@
   "message.citygen.road.start_set": "道路起点已设为 %s",
   "message.citygen.road.start_cleared": "道路起点已清除",
   "message.citygen.road.same_point": "起点和终点不能是同一个方块",
-  "message.citygen.road.built": "道路已建成：%s 个路径点，%s 段模板，%s 个方块，全长 %s 格"
+  "message.citygen.road.built": "道路已建成：%s 个路径点，%s 段模板，%s 个方块，全长 %s 格",
+  "message.citygen.road.built_continue": "本段：%s 个路径点，%s 个横截面，%s 个方块，全长 %s 格。下一段起点：%s（按停止建设键结束连续建设）",
+  "message.citygen.road.preview_start": "起点：%s",
+  "message.citygen.road.preview_target": "终点：%s",
+  "message.citygen.road.preview_delta": "Δ %s, %s, %s · %s 格",
+  "key.categories.citygen": "城市生成",
+  "key.citygen.stop_building": "停止道路建设",
+  "gui.citygen.template.roles": "方块用途（多个方块 ID 用逗号分隔）",
+  "gui.citygen.template.role_surface": "路面",
+  "gui.citygen.template.role_sidewalk": "人行道",
+  "gui.citygen.template.role_curb": "路缘",
+  "gui.citygen.template.role_marking": "标线",
+  "gui.citygen.template.profile": "道路剖面 / 车道",
+  "gui.citygen.template.carriageway_width": "车行道宽度",
+  "gui.citygen.template.sidewalk_left_width": "左侧人行道",
+  "gui.citygen.template.sidewalk_right_width": "右侧人行道",
+  "gui.citygen.template.lane_count": "车道数量",
+  "gui.citygen.template.lane_width": "车道宽度",
+  "message.citygen.road.junction_filled": "检测到 %s 个路口区域，已用石头填充 %s 个方块。",
+  "gui.citygen.template.role_decoration": "装饰"
 }

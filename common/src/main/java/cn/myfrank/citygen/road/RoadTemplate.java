@@ -13,36 +13,65 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * 一份已保存的道路模板：结构模板本体 + 道路元数据。
- *
- * <p>模板在本地坐标系中以 ({@code 0,0,0}) 为最小角，沿 {@link #axis} 方向为道路前进方向。
- * 铺路时以模板长度为单位沿曲线切分并旋转放置。</p>
- */
+/** 已保存的道路模板：结构方块 + 语义角色 + 道路剖面 + 车道定义。 */
 public record RoadTemplate(
         String name,
         StructureTemplate structure,
         Direction.Axis axis,
-        ResourceLocation roadType
+        ResourceLocation roadType,
+        Map<ResourceLocation, RoadBlockRole> blockRoles,
+        RoadProfile profile,
+        List<LaneDefinition> lanes
 ) {
+    public RoadTemplate {
+        blockRoles = blockRoles == null ? Map.of() : Map.copyOf(blockRoles);
+        profile = profile == null ? RoadProfile.defaults(widthOf(structure, axis)) : profile;
+        lanes = lanes == null || lanes.isEmpty() ? LaneDefinition.defaults(profile) : List.copyOf(lanes);
+    }
+
+    /** 兼容旧调用；旧模板默认把模板内所有实心方块视为路面。 */
+    public RoadTemplate(String name, StructureTemplate structure, Direction.Axis axis, ResourceLocation roadType) {
+        this(name, structure, axis, roadType, Map.of(), null, null);
+    }
+
+    private static int widthOf(StructureTemplate structure, Direction.Axis axis) {
+        Vec3i size = structure.getSize();
+        return Math.max(1, axis == Direction.Axis.X ? size.getZ() : size.getX());
+    }
+
     public int length() {
         Vec3i size = structure.getSize();
         return Math.max(1, axis == Direction.Axis.X ? size.getX() : size.getZ());
     }
 
     public int width() {
-        Vec3i size = structure.getSize();
-        return Math.max(1, axis == Direction.Axis.X ? size.getZ() : size.getX());
+        return widthOf(structure, axis);
     }
 
     public int height() {
         return Math.max(1, structure.getSize().getY());
     }
 
+    /** 路面语义方块相对道路中心线基准层的最低 Y 偏移。 */
+    public int surfaceYOffset() {
+        return blocks().stream()
+                .filter(block -> block.role() == RoadBlockRole.ROAD_SURFACE)
+                .mapToInt(LocalBlock::y)
+                .min().orElse(0);
+    }
+
+    /** 模板中所有非空气方块的最高 Y 层，用于路口清除原道路的标线/装饰层。 */
+    public int maxBlockYOffset() {
+        return blocks().stream().mapToInt(LocalBlock::y).max().orElse(surfaceYOffset());
+    }
+
     public RoadTemplateSummary summary() {
-        return new RoadTemplateSummary(name, axis, roadType, length(), width(), height());
+        return new RoadTemplateSummary(name, axis, roadType, length(), width(), height(),
+                blockRoles, profile, lanes);
     }
 
     public CompoundTag toNbt() {
@@ -51,6 +80,20 @@ public record RoadTemplate(
         tag.putString("axis", axis == Direction.Axis.X ? "x" : "z");
         tag.putString("road_type", roadType.toString());
         tag.put("structure", structure.save(new CompoundTag()));
+        tag.put("profile", profile.toNbt());
+
+        ListTag roles = new ListTag();
+        for (Map.Entry<ResourceLocation, RoadBlockRole> entry : blockRoles.entrySet()) {
+            CompoundTag role = new CompoundTag();
+            role.putString("block", entry.getKey().toString());
+            role.putString("role", entry.getValue().name());
+            roles.add(role);
+        }
+        tag.put("block_roles", roles);
+
+        ListTag laneList = new ListTag();
+        for (LaneDefinition lane : lanes) laneList.add(lane.toNbt());
+        tag.put("lanes", laneList);
         return tag;
     }
 
@@ -58,23 +101,34 @@ public record RoadTemplate(
         ResourceLocation type = ResourceLocation.tryParse(tag.getString("road_type"));
         StructureTemplate template = new StructureTemplate();
         CompoundTag structureTag = tag.getCompound("structure");
-        if (!structureTag.isEmpty()) {
-            template.load(BuiltInRegistries.BLOCK.asLookup(), structureTag);
+        if (!structureTag.isEmpty()) template.load(BuiltInRegistries.BLOCK.asLookup(), structureTag);
+        Direction.Axis axis = "x".equals(tag.getString("axis")) ? Direction.Axis.X : Direction.Axis.Z;
+        int width = widthOf(template, axis);
+
+        Map<ResourceLocation, RoadBlockRole> roles = new LinkedHashMap<>();
+        ListTag roleList = tag.getList("block_roles", Tag.TAG_COMPOUND);
+        for (int i = 0; i < roleList.size(); i++) {
+            CompoundTag role = roleList.getCompound(i);
+            ResourceLocation block = ResourceLocation.tryParse(role.getString("block"));
+            if (block != null) roles.put(block, RoadBlockRole.fromName(role.getString("role")));
         }
+
+        RoadProfile profile = RoadProfile.fromNbt(tag.getCompound("profile"), width);
+        List<LaneDefinition> lanes = new ArrayList<>();
+        ListTag laneList = tag.getList("lanes", Tag.TAG_COMPOUND);
+        for (int i = 0; i < laneList.size(); i++) lanes.add(LaneDefinition.fromNbt(laneList.getCompound(i)));
         return new RoadTemplate(
                 tag.contains("name") ? tag.getString("name") : fallbackName,
                 template,
-                "x".equals(tag.getString("axis")) ? Direction.Axis.X : Direction.Axis.Z,
-                type == null ? RoadTemplateSummary.DEFAULT_ROAD_TYPE : type
+                axis,
+                type == null ? RoadTemplateSummary.DEFAULT_ROAD_TYPE : type,
+                roles,
+                profile,
+                lanes
         );
     }
 
-    /**
-     * 把结构模板拆成“本地坐标 + 方块状态”的列表。
-     *
-     * <p>{@link StructureTemplate} 的实现字段是私有的，这里直接读取它 {@link StructureTemplate#save}
-     * 生成的 NBT（1.20.1 的 {@code size / palettes / blocks} 结构）。</p>
-     */
+    /** 从结构 NBT 读取方块列表，并按用户配置的 block id 赋予语义。 */
     public List<LocalBlock> blocks() {
         CompoundTag saved = structure.save(new CompoundTag());
         ListTag palettes = saved.getList("palettes", Tag.TAG_LIST);
@@ -93,19 +147,22 @@ public record RoadTemplate(
             CompoundTag blockTag = blocks.getCompound(i);
             ListTag pos = blockTag.getList("pos", Tag.TAG_INT);
             int stateIndex = blockTag.getInt("state");
-            if (pos.size() < 3 || stateIndex < 0 || stateIndex >= palette.length) {
-                continue;
-            }
+            if (pos.size() < 3 || stateIndex < 0 || stateIndex >= palette.length) continue;
             BlockState state = palette[stateIndex];
-            if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
-                continue;
-            }
-            result.add(new LocalBlock(pos.getInt(0), pos.getInt(1), pos.getInt(2), state));
+            if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) continue;
+            ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            // 无分类的老模板保持兼容：模板内实心方块默认按路面处理。
+            RoadBlockRole role = blockRoles.isEmpty()
+                    ? RoadBlockRole.ROAD_SURFACE
+                    : blockRoles.getOrDefault(blockId, RoadBlockRole.OTHER);
+            result.add(new LocalBlock(pos.getInt(0), pos.getInt(1), pos.getInt(2), state, role));
         }
         return result;
     }
 
-    /** 模板中的一个方块：相对于模板最小角的本地坐标 + 方块状态。 */
-    public record LocalBlock(int x, int y, int z, BlockState state) {
+    public record LocalBlock(int x, int y, int z, BlockState state, RoadBlockRole role) {
+        public LocalBlock(int x, int y, int z, BlockState state) {
+            this(x, y, z, state, RoadBlockRole.ROAD_SURFACE);
+        }
     }
 }

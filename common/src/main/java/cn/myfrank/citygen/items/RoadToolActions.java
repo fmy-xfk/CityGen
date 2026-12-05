@@ -5,9 +5,13 @@ import cn.myfrank.citygen.preview.PreviewScene;
 import cn.myfrank.citygen.road.RoadTemplate;
 import cn.myfrank.citygen.road.RoadTemplateManager;
 import cn.myfrank.citygen.road.RoadTemplateSummary;
+import cn.myfrank.citygen.road.RoadBlockRole;
+import cn.myfrank.citygen.road.RoadProfile;
+import cn.myfrank.citygen.road.LaneDefinition;
 import net.minecraft.ResourceLocationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 道路工具的服务端动作：打开 GUI、保存模板、选择模板、清除起点。
@@ -64,7 +70,17 @@ public final class RoadToolActions {
             String axisName,
             String roadTypeName,
             BlockPos pos1,
-            BlockPos pos2
+            BlockPos pos2,
+            String surfaceBlock,
+            String sidewalkBlock,
+            String curbBlock,
+            String markingBlock,
+            String decorationBlock,
+            int carriagewayWidth,
+            int sidewalkLeftWidth,
+            int sidewalkRightWidth,
+            int laneCount,
+            double laneWidth
     ) {
         ServerLevel level = player.serverLevel();
         BlockPos min = new BlockPos(
@@ -90,7 +106,54 @@ public final class RoadToolActions {
 
         StructureTemplate structure = new StructureTemplate();
         structure.fillFromWorld(level, min, size, false, null);
-        RoadTemplate template = RoadTemplateManager.save(name, structure, axis, roadType);
+        int templateWidth = Math.max(1, axis == Direction.Axis.X ? size.getZ() : size.getX());
+        RoadProfile profile = new RoadProfile(carriagewayWidth, sidewalkLeftWidth,
+                sidewalkRightWidth, laneCount, laneWidth);
+        if (profile.totalWidth() != templateWidth) {
+            player.displayClientMessage(Component.literal("车行道 + 左人行道 + 右人行道宽度必须等于模板宽度（" + templateWidth + "）"), false);
+            return;
+        }
+        if (profile.laneCount() * profile.laneWidth() > profile.carriagewayWidth() + 1.0E-6) {
+            player.displayClientMessage(Component.literal("所有车道宽度之和不能大于车行道宽度"), false);
+            return;
+        }
+        Map<ResourceLocation, RoadBlockRole> roles = new LinkedHashMap<>();
+        if (surfaceBlock == null || surfaceBlock.isBlank()) {
+            player.displayClientMessage(Component.literal("请填写路面方块 ID，例如 minecraft:gray_concrete"), false);
+            return;
+        }
+        if (!addRoles(roles, surfaceBlock, RoadBlockRole.ROAD_SURFACE)
+                || !addRoles(roles, sidewalkBlock, RoadBlockRole.SIDEWALK)
+                || !addRoles(roles, curbBlock, RoadBlockRole.CURB)
+                || !addRoles(roles, markingBlock, RoadBlockRole.ROAD_MARKING)
+                || !addRoles(roles, decorationBlock, RoadBlockRole.DECORATION)) {
+            player.displayClientMessage(Component.literal("方块 ID 无效或尚未注册，请使用 namespace:block_name 格式"), false);
+            return;
+        }
+        List<LaneDefinition> lanes = LaneDefinition.defaults(profile);
+        RoadTemplate candidate = new RoadTemplate(name, structure, axis, roadType, roles, profile, lanes);
+        java.util.Set<ResourceLocation> capturedBlocks = candidate.blocks().stream()
+                .map(block -> BuiltInRegistries.BLOCK.getKey(block.state().getBlock()))
+                .collect(java.util.stream.Collectors.toSet());
+        for (Map.Entry<ResourceLocation, RoadBlockRole> entry : roles.entrySet()) {
+            if (!capturedBlocks.contains(entry.getKey())) {
+                player.displayClientMessage(Component.literal("所选方块 " + entry.getKey()
+                        + " 不在当前模板选区内，请检查材料分类"), false);
+                return;
+            }
+        }
+        if (candidate.blocks().stream().noneMatch(block -> block.role() == RoadBlockRole.ROAD_SURFACE)) {
+            player.displayClientMessage(Component.literal("模板中没有被分类为路面的方块，无法计算路口高度"), false);
+            return;
+        }
+        if (profile.sidewalkLeftWidth() + profile.sidewalkRightWidth() > 0
+                && roles.entrySet().stream().noneMatch(entry -> entry.getValue() == RoadBlockRole.SIDEWALK)) {
+            player.displayClientMessage(Component.literal("设置了人行道宽度，请同时填写模板中实际使用的人行道方块 ID"), false);
+            return;
+        }
+
+        RoadTemplate template = RoadTemplateManager.save(name, structure, axis, roadType,
+                roles, profile, lanes);
         if (template == null) {
             player.displayClientMessage(
                     Component.translatable("message.citygen.template.save_failed", name), false);
@@ -98,6 +161,20 @@ public final class RoadToolActions {
         }
         player.displayClientMessage(Component.translatable("message.citygen.template.saved",
                 template.name(), template.length(), template.width()), false);
+    }
+
+    /** 每个语义角色可指定多个方块 ID，以逗号、分号或空格分隔。 */
+    private static boolean addRoles(Map<ResourceLocation, RoadBlockRole> roles, String blockNames, RoadBlockRole role) {
+        if (blockNames == null || blockNames.isBlank()) return true;
+        for (String blockName : blockNames.trim().split("[,;\\s]+")) {
+            if (blockName.isBlank()) continue;
+            ResourceLocation id = ResourceLocation.tryParse(blockName.trim());
+            if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) return false;
+            RoadBlockRole previous = roles.get(id);
+            if (previous != null && previous != role) return false;
+            roles.put(id, role);
+        }
+        return true;
     }
 
     public static void selectTemplate(ServerPlayer player, String name) {
@@ -113,6 +190,7 @@ public final class RoadToolActions {
         }
         RoadToolConfig config = RoadToolConfig.fromItem(stack);
         config.templateName = template.name();
+        config.templateWidth = template.width();
         config.saveToItem(stack);
         player.displayClientMessage(Component.translatable("message.citygen.road.select",
                 template.name(), template.roadType().toString()), false);

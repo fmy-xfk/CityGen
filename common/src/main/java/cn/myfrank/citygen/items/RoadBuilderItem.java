@@ -1,6 +1,8 @@
 package cn.myfrank.citygen.items;
 
+import cn.myfrank.citygen.CityGen;
 import cn.myfrank.citygen.road.RoadBuilder;
+import cn.myfrank.citygen.road.RoadMath;
 import cn.myfrank.citygen.road.RoadTemplate;
 import cn.myfrank.citygen.road.RoadTemplateManager;
 import net.minecraft.ChatFormatting;
@@ -70,30 +72,39 @@ public class RoadBuilderItem extends Item {
 
         if (!config.hasStart()) {
             config.start = clicked;
-            config.startYaw = player.getYRot();
+            config.startAngle = RoadMath.playerYawToAngle(player.getYRot());
             config.saveToItem(stack);
             serverPlayer.displayClientMessage(Component.translatable(
-                    "message.citygen.road.start_set", clicked.toShortString()), false);
+                    "message.citygen.road.start_set", clicked.toShortString()), true);
             return InteractionResult.SUCCESS;
         }
 
         if (config.start.equals(clicked)) {
-            serverPlayer.displayClientMessage(Component.translatable("message.citygen.road.same_point"), false);
+            serverPlayer.displayClientMessage(Component.translatable("message.citygen.road.same_point"), true);
             return InteractionResult.SUCCESS;
         }
 
         ServerLevel serverLevel = serverPlayer.serverLevel();
+        float endAngle = RoadMath.playerYawToAngle(player.getYRot());
         RoadBuilder.Result result = RoadBuilder.build(
-                serverLevel, template, config.start, config.startYaw, clicked, player.getYRot());
-        config.clearStart();
+                serverLevel, template, config.start, config.startAngle, clicked, endAngle);
+
+        // 连续建设：这一段终点直接成为下一段起点，并保留终点朝向作为下一段起点切线
+        config.start = clicked;
+        config.startAngle = endAngle;
         config.saveToItem(stack);
 
         serverPlayer.displayClientMessage(Component.translatable(
-                "message.citygen.road.built",
+                "message.citygen.road.built_continue",
                 result.segment().path().size(),
-                result.tiles(),
+                result.sections(),
                 result.blocks(),
-                (int) Math.round(result.segment().length())), false);
+                (int) Math.round(result.segment().length()),
+                clicked.toShortString()), true);
+        if (result.junctions() > 0) {
+            serverPlayer.displayClientMessage(Component.translatable(
+                    "message.citygen.road.junction_filled", result.junctions(), result.junctionBlocks()), false);
+        }
         return InteractionResult.SUCCESS;
     }
 
@@ -114,6 +125,8 @@ public class RoadBuilderItem extends Item {
         tooltip.add(Component.translatable("tooltip.citygen.road_builder.line1"));
         tooltip.add(Component.translatable("tooltip.citygen.road_builder.line2"));
         tooltip.add(Component.translatable("tooltip.citygen.road_builder.line3"));
+        tooltip.add(Component.translatable("tooltip.citygen.road_builder.stop",
+                Component.keybind(CityGen.STOP_BUILDING_KEY)).withStyle(ChatFormatting.GRAY));
         RoadToolConfig config = RoadToolConfig.fromItem(stack);
         tooltip.add(Component.translatable("tooltip.citygen.road_builder.template",
                 config.templateName == null || config.templateName.isEmpty() ? "-" : config.templateName)

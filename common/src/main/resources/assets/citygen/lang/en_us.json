@@ -2,7 +2,6 @@
   "itemGroup.citygen": "CityGen",
   "item.citygen.road_template_tool": "Road Template Tool",
   "item.citygen.road_builder_tool": "Road Builder",
-
   "tooltip.citygen.road_template.line1": "Right click: set template corners (A then B)",
   "tooltip.citygen.road_template.line2": "Sneak + right click: open template editor",
   "tooltip.citygen.template.pos1": "Corner A: %s",
@@ -13,7 +12,7 @@
   "tooltip.citygen.road_builder.line3": "Sneak + right click: choose template",
   "tooltip.citygen.road_builder.template": "Template: %s",
   "tooltip.citygen.road_builder.start": "Start: %s",
-
+  "tooltip.citygen.road_builder.stop": "Press %s to stop continuous road building (rebindable in Controls)",
   "gui.citygen.done": "Done",
   "gui.citygen.template.title": "Road Template",
   "gui.citygen.template.pos1": "Corners: A %s / B %s",
@@ -30,7 +29,6 @@
   "gui.citygen.road.current": "Selected template: %s",
   "gui.citygen.road.start": "Start: %s",
   "gui.citygen.road.clear_start": "Clear start",
-
   "message.citygen.template.corner1": "Corner A set to %s",
   "message.citygen.template.corner2": "Corner B set to %s",
   "message.citygen.template.saved": "Saved road template '%s' (%s x %s)",
@@ -41,5 +39,24 @@
   "message.citygen.road.start_set": "Road start set to %s",
   "message.citygen.road.start_cleared": "Road start cleared",
   "message.citygen.road.same_point": "Start and end must be different blocks",
-  "message.citygen.road.built": "Road built: %s path points, %s tiles, %s blocks, %s m"
+  "message.citygen.road.built": "Road built: %s path points, %s tiles, %s blocks, %s m",
+  "message.citygen.road.built_continue": "Segment: %s points, %s sections, %s blocks, %s m. Next start: %s (press the stop-building key to finish)",
+  "message.citygen.road.preview_start": "Start: %s",
+  "message.citygen.road.preview_target": "End: %s",
+  "message.citygen.road.preview_delta": "Δ %s, %s, %s · %s m",
+  "key.categories.citygen": "CityGen",
+  "key.citygen.stop_building": "Stop road building",
+  "gui.citygen.template.roles": "Block roles (comma-separated IDs)",
+  "gui.citygen.template.role_surface": "Road surface",
+  "gui.citygen.template.role_sidewalk": "Sidewalk",
+  "gui.citygen.template.role_curb": "Curb",
+  "gui.citygen.template.role_marking": "Marking",
+  "gui.citygen.template.profile": "Road profile / lanes",
+  "gui.citygen.template.carriageway_width": "Carriageway width",
+  "gui.citygen.template.sidewalk_left_width": "Left sidewalk",
+  "gui.citygen.template.sidewalk_right_width": "Right sidewalk",
+  "gui.citygen.template.lane_count": "Lane count",
+  "gui.citygen.template.lane_width": "Lane width",
+  "message.citygen.road.junction_filled": "Detected %s junction region(s); filled %s blocks with stone.",
+  "gui.citygen.template.role_decoration": "Decoration"
 }

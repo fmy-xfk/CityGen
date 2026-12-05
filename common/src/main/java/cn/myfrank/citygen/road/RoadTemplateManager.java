@@ -104,12 +104,27 @@ public final class RoadTemplateManager {
             net.minecraft.core.Direction.Axis axis,
             net.minecraft.resources.ResourceLocation roadType
     ) {
+        int width = Math.max(1, axis == net.minecraft.core.Direction.Axis.X
+                ? structure.getSize().getZ() : structure.getSize().getX());
+        return save(name, structure, axis, roadType, Map.of(), RoadProfile.defaults(width), List.of());
+    }
+
+    public static synchronized RoadTemplate save(
+            String name,
+            StructureTemplate structure,
+            net.minecraft.core.Direction.Axis axis,
+            net.minecraft.resources.ResourceLocation roadType,
+            Map<net.minecraft.resources.ResourceLocation, RoadBlockRole> blockRoles,
+            RoadProfile profile,
+            List<LaneDefinition> lanes
+    ) {
         ensureLoaded();
         String cleanName = sanitize(name);
         if (cleanName == null) {
             return null;
         }
-        RoadTemplate template = new RoadTemplate(cleanName, structure, axis, roadType);
+        RoadTemplate template = new RoadTemplate(cleanName, structure, axis, roadType,
+                blockRoles, profile, lanes);
         Path file = directory().resolve(cleanName + ".nbt");
         try {
             Files.createDirectories(directory());
