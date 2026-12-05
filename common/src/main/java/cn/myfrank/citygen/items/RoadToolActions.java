@@ -64,7 +64,9 @@ public final class RoadToolActions {
         }));
     }
 
-    public static void saveTemplate(
+    public record TemplateSaveResult(boolean success, Component message) { }
+
+    public static TemplateSaveResult saveTemplate(
             ServerPlayer player,
             String name,
             String axisName,
@@ -72,16 +74,26 @@ public final class RoadToolActions {
             BlockPos pos1,
             BlockPos pos2,
             String surfaceBlock,
+            String bicycleLaneBlock,
             String sidewalkBlock,
             String curbBlock,
-            String markingBlock,
+            String markingPrimaryBlock,
+            String markingSecondaryBlock,
+            String markingTertiaryBlock,
             String decorationBlock,
             int carriagewayWidth,
+            int bicycleLaneLeftWidth,
+            int bicycleLaneRightWidth,
             int sidewalkLeftWidth,
             int sidewalkRightWidth,
             int laneCount,
-            double laneWidth
+            double laneWidth,
+            int markingWidth
     ) {
+        if (name == null || name.isBlank()) {
+            return failure("message.citygen.template.name_required");
+        }
+
         ServerLevel level = player.serverLevel();
         BlockPos min = new BlockPos(
                 Math.min(pos1.getX(), pos2.getX()),
@@ -100,82 +112,131 @@ public final class RoadToolActions {
         try {
             roadType = new ResourceLocation(roadTypeName);
         } catch (ResourceLocationException exception) {
-            roadType = RoadTemplateSummary.DEFAULT_ROAD_TYPE;
+            return failure("message.citygen.template.invalid_road_type", roadTypeName);
         }
         Direction.Axis axis = "x".equalsIgnoreCase(axisName) ? Direction.Axis.X : Direction.Axis.Z;
 
         StructureTemplate structure = new StructureTemplate();
         structure.fillFromWorld(level, min, size, false, null);
-        int templateWidth = Math.max(1, axis == Direction.Axis.X ? size.getZ() : size.getX());
-        RoadProfile profile = new RoadProfile(carriagewayWidth, sidewalkLeftWidth,
-                sidewalkRightWidth, laneCount, laneWidth);
-        if (profile.totalWidth() != templateWidth) {
-            player.displayClientMessage(Component.literal("车行道 + 左人行道 + 右人行道宽度必须等于模板宽度（" + templateWidth + "）"), false);
-            return;
-        }
+        RoadProfile profile = new RoadProfile(carriagewayWidth, bicycleLaneLeftWidth,
+                bicycleLaneRightWidth, sidewalkLeftWidth, sidewalkRightWidth,
+                laneCount, laneWidth, markingWidth);
+
         if (profile.laneCount() * profile.laneWidth() > profile.carriagewayWidth() + 1.0E-6) {
-            player.displayClientMessage(Component.literal("所有车道宽度之和不能大于车行道宽度"), false);
-            return;
+            return failure("message.citygen.template.lane_width_exceeds_carriageway",
+                    profile.laneCount(), profile.laneWidth(), profile.carriagewayWidth());
         }
-        Map<ResourceLocation, RoadBlockRole> roles = new LinkedHashMap<>();
+
+        Map<ResourceLocation, java.util.Set<RoadBlockRole>> roles = new LinkedHashMap<>();
+        java.util.Set<ResourceLocation> capturedBlocks = structureBlockIds(structure);
+
+        Component error;
+        if ((error = addRole(roles, surfaceBlock, RoadBlockRole.ROAD_SURFACE,
+                Component.translatable("gui.citygen.template.role_surface"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, bicycleLaneBlock, RoadBlockRole.BICYCLE_LANE,
+                Component.translatable("gui.citygen.template.role_bicycle_lane"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, sidewalkBlock, RoadBlockRole.SIDEWALK,
+                Component.translatable("gui.citygen.template.role_sidewalk"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, curbBlock, RoadBlockRole.CURB,
+                Component.translatable("gui.citygen.template.role_curb"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, markingPrimaryBlock, RoadBlockRole.ROAD_MARKING,
+                Component.translatable("gui.citygen.template.role_marking_primary"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, markingSecondaryBlock, RoadBlockRole.ROAD_MARKING,
+                Component.translatable("gui.citygen.template.role_marking_secondary"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, markingTertiaryBlock, RoadBlockRole.ROAD_MARKING,
+                Component.translatable("gui.citygen.template.role_marking_tertiary"), capturedBlocks)) != null) return failed(error);
+        if ((error = addRole(roles, decorationBlock, RoadBlockRole.DECORATION,
+                Component.translatable("gui.citygen.template.role_decoration"), capturedBlocks)) != null) return failed(error);
+
         if (surfaceBlock == null || surfaceBlock.isBlank()) {
-            player.displayClientMessage(Component.literal("请填写路面方块 ID，例如 minecraft:gray_concrete"), false);
-            return;
+            return failure("message.citygen.template.required_role_missing",
+                    Component.translatable("gui.citygen.template.role_surface"));
         }
-        if (!addRoles(roles, surfaceBlock, RoadBlockRole.ROAD_SURFACE)
-                || !addRoles(roles, sidewalkBlock, RoadBlockRole.SIDEWALK)
-                || !addRoles(roles, curbBlock, RoadBlockRole.CURB)
-                || !addRoles(roles, markingBlock, RoadBlockRole.ROAD_MARKING)
-                || !addRoles(roles, decorationBlock, RoadBlockRole.DECORATION)) {
-            player.displayClientMessage(Component.literal("方块 ID 无效或尚未注册，请使用 namespace:block_name 格式"), false);
-            return;
-        }
-        List<LaneDefinition> lanes = LaneDefinition.defaults(profile);
-        RoadTemplate candidate = new RoadTemplate(name, structure, axis, roadType, roles, profile, lanes);
-        java.util.Set<ResourceLocation> capturedBlocks = candidate.blocks().stream()
-                .map(block -> BuiltInRegistries.BLOCK.getKey(block.state().getBlock()))
-                .collect(java.util.stream.Collectors.toSet());
-        for (Map.Entry<ResourceLocation, RoadBlockRole> entry : roles.entrySet()) {
-            if (!capturedBlocks.contains(entry.getKey())) {
-                player.displayClientMessage(Component.literal("所选方块 " + entry.getKey()
-                        + " 不在当前模板选区内，请检查材料分类"), false);
-                return;
-            }
-        }
-        if (candidate.blocks().stream().noneMatch(block -> block.role() == RoadBlockRole.ROAD_SURFACE)) {
-            player.displayClientMessage(Component.literal("模板中没有被分类为路面的方块，无法计算路口高度"), false);
-            return;
+        if (profile.bicycleLaneLeftWidth() + profile.bicycleLaneRightWidth() > 0
+                && (bicycleLaneBlock == null || bicycleLaneBlock.isBlank())) {
+            return failure("message.citygen.template.required_role_missing",
+                    Component.translatable("gui.citygen.template.role_bicycle_lane"));
         }
         if (profile.sidewalkLeftWidth() + profile.sidewalkRightWidth() > 0
-                && roles.entrySet().stream().noneMatch(entry -> entry.getValue() == RoadBlockRole.SIDEWALK)) {
-            player.displayClientMessage(Component.literal("设置了人行道宽度，请同时填写模板中实际使用的人行道方块 ID"), false);
-            return;
+                && (sidewalkBlock == null || sidewalkBlock.isBlank())) {
+            return failure("message.citygen.template.required_role_missing",
+                    Component.translatable("gui.citygen.template.role_sidewalk"));
+        }
+
+        List<LaneDefinition> lanes = LaneDefinition.defaults(profile);
+        RoadTemplate candidate = new RoadTemplate(name, structure, axis, roadType, roles, profile, lanes);
+        if (candidate.blocks().stream().noneMatch(block -> block.hasRole(RoadBlockRole.ROAD_SURFACE))) {
+            return failure("message.citygen.template.role_not_found_in_selection",
+                    Component.translatable("gui.citygen.template.role_surface"));
+        }
+        if (profile.bicycleLaneLeftWidth() + profile.bicycleLaneRightWidth() > 0
+                && candidate.blocks().stream().noneMatch(block -> block.hasRole(RoadBlockRole.BICYCLE_LANE))) {
+            return failure("message.citygen.template.role_not_found_in_selection",
+                    Component.translatable("gui.citygen.template.role_bicycle_lane"));
+        }
+        if (profile.sidewalkLeftWidth() + profile.sidewalkRightWidth() > 0
+                && candidate.blocks().stream().noneMatch(block -> block.hasRole(RoadBlockRole.SIDEWALK))) {
+            return failure("message.citygen.template.role_not_found_in_selection",
+                    Component.translatable("gui.citygen.template.role_sidewalk"));
         }
 
         RoadTemplate template = RoadTemplateManager.save(name, structure, axis, roadType,
                 roles, profile, lanes);
         if (template == null) {
-            player.displayClientMessage(
-                    Component.translatable("message.citygen.template.save_failed", name), false);
-            return;
+            return failure("message.citygen.template.save_failed", name);
         }
-        player.displayClientMessage(Component.translatable("message.citygen.template.saved",
-                template.name(), template.length(), template.width()), false);
+        return new TemplateSaveResult(true, Component.translatable("message.citygen.template.saved",
+                template.name(), template.length(), template.width()));
     }
 
-    /** 每个语义角色可指定多个方块 ID，以逗号、分号或空格分隔。 */
-    private static boolean addRoles(Map<ResourceLocation, RoadBlockRole> roles, String blockNames, RoadBlockRole role) {
-        if (blockNames == null || blockNames.isBlank()) return true;
-        for (String blockName : blockNames.trim().split("[,;\\s]+")) {
-            if (blockName.isBlank()) continue;
-            ResourceLocation id = ResourceLocation.tryParse(blockName.trim());
-            if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) return false;
-            RoadBlockRole previous = roles.get(id);
-            if (previous != null && previous != role) return false;
-            roles.put(id, role);
-        }
-        return true;
+    private static TemplateSaveResult failure(String key, Object... args) {
+        return new TemplateSaveResult(false, Component.translatable(key, args));
     }
+
+    private static TemplateSaveResult failed(Component message) {
+        return new TemplateSaveResult(false, message);
+    }
+
+    private static java.util.Set<ResourceLocation> structureBlockIds(StructureTemplate structure) {
+        RoadTemplate unclassified = new RoadTemplate("validation", structure,
+                Direction.Axis.X, RoadTemplateSummary.DEFAULT_ROAD_TYPE);
+        return unclassified.blocks().stream()
+                .map(block -> BuiltInRegistries.BLOCK.getKey(block.state().getBlock()))
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Validate one GUI role slot and report the exact slot and block that failed. */
+    private static Component addRole(Map<ResourceLocation, java.util.Set<RoadBlockRole>> roles,
+                                     String blockName,
+                                     RoadBlockRole role,
+                                     Component roleName,
+                                     java.util.Set<ResourceLocation> capturedBlocks) {
+        if (blockName == null || blockName.isBlank()) return null;
+        for (String token : blockName.trim().split("[,;\\s]+")) {
+            if (token.isBlank()) continue;
+            ResourceLocation id = ResourceLocation.tryParse(token.trim());
+            if (id == null) {
+                return Component.translatable("message.citygen.template.invalid_block_id", roleName, token);
+            }
+            if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+                return Component.translatable("message.citygen.template.unknown_block", roleName, id.toString());
+            }
+            var block = BuiltInRegistries.BLOCK.get(id);
+            if (!(block.asItem() instanceof net.minecraft.world.item.BlockItem)) {
+                return Component.translatable("message.citygen.template.no_block_item", roleName, id.toString());
+            }
+            if (!capturedBlocks.contains(id)) {
+                Component displayName = Component.translatable(block.asItem().getDescriptionId());
+                return Component.translatable("message.citygen.template.block_not_in_selection",
+                        roleName, displayName, id.toString());
+            }
+            // Material roles are intentionally many-to-many. The same BlockState can be
+            // used for motorway surface and bicycle lane, for example.
+            roles.computeIfAbsent(id, ignored -> new java.util.LinkedHashSet<>()).add(role);
+        }
+        return null;
+    }
+
 
     public static void selectTemplate(ServerPlayer player, String name) {
         ItemStack stack = player.getMainHandItem();

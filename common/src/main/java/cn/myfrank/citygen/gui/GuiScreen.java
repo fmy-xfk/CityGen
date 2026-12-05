@@ -7,7 +7,25 @@ import net.minecraft.network.chat.Component;
 
 public abstract class GuiScreen extends Screen {
     protected GuiPanel rootPanel;
+    /** Client-only ghost cursor. Stacks are copied and never removed from the player's inventory. */
     public ItemStack cursorStack = ItemStack.EMPTY;
+
+    public ItemStack getCursorStack() {
+        return cursorStack == null ? ItemStack.EMPTY : cursorStack.copy();
+    }
+
+    public void setCursorStack(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            cursorStack = ItemStack.EMPTY;
+        } else {
+            cursorStack = stack.copy();
+            cursorStack.setCount(1);
+        }
+    }
+
+    public void clearCursorStack() {
+        cursorStack = ItemStack.EMPTY;
+    }
 
     public GuiScreen(Component title) {
         super(title);

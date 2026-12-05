@@ -8,6 +8,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -57,6 +59,25 @@ public final class CityGenClient {
             PreviewScene scene = PreviewScene.fromNbt(buf.readNbt());
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(
                     new RoadTemplateScreen(pos1, pos2, templates, scene)));
+        });
+
+        CityGenNetwork.registerClientReceiver(CityGenNetwork.SAVE_TEMPLATE_RESULT, buf -> {
+            boolean success = buf.readBoolean();
+            Component message = buf.readComponent();
+            Minecraft.getInstance().execute(() -> {
+                Minecraft minecraft = Minecraft.getInstance();
+                Screen current = minecraft.screen;
+                if (current instanceof RoadTemplateScreen templateScreen) {
+                    templateScreen.handleSaveResult(success, message);
+                    if (minecraft.player != null) {
+                        // Errors are shown on the action bar while the editor stays open;
+                        // success is announced in chat after the editor closes.
+                        minecraft.player.displayClientMessage(message, !success);
+                    }
+                } else if (minecraft.player != null) {
+                    minecraft.player.displayClientMessage(message, false);
+                }
+            });
         });
 
         CityGenNetwork.registerClientReceiver(CityGenNetwork.OPEN_ROAD_BUILDER, buf -> {

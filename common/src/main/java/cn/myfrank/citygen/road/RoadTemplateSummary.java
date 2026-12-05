@@ -7,7 +7,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 
@@ -19,14 +22,14 @@ public record RoadTemplateSummary(
         int length,
         int width,
         int height,
-        Map<ResourceLocation, RoadBlockRole> blockRoles,
+        Map<ResourceLocation, Set<RoadBlockRole>> blockRoles,
         RoadProfile profile,
         List<LaneDefinition> lanes
 ) {
     public static final ResourceLocation DEFAULT_ROAD_TYPE = new ResourceLocation("citygen", "double_concrete");
 
     public RoadTemplateSummary {
-        blockRoles = blockRoles == null ? Map.of() : Map.copyOf(blockRoles);
+        blockRoles = RoadBlockRoles.immutableCopy(blockRoles);
         profile = profile == null ? RoadProfile.defaults(width) : profile;
         lanes = lanes == null ? List.of() : List.copyOf(lanes);
     }
@@ -47,11 +50,13 @@ public record RoadTemplateSummary(
         tag.put("profile", profile.toNbt());
 
         ListTag roles = new ListTag();
-        for (Map.Entry<ResourceLocation, RoadBlockRole> entry : blockRoles.entrySet()) {
-            CompoundTag role = new CompoundTag();
-            role.putString("block", entry.getKey().toString());
-            role.putString("role", entry.getValue().name());
-            roles.add(role);
+        for (Map.Entry<ResourceLocation, Set<RoadBlockRole>> entry : blockRoles.entrySet()) {
+            for (RoadBlockRole assignedRole : entry.getValue()) {
+                CompoundTag role = new CompoundTag();
+                role.putString("block", entry.getKey().toString());
+                role.putString("role", assignedRole.name());
+                roles.add(role);
+            }
         }
         tag.put("block_roles", roles);
         ListTag laneList = new ListTag();
@@ -63,12 +68,13 @@ public record RoadTemplateSummary(
     public static RoadTemplateSummary fromNbt(CompoundTag tag) {
         ResourceLocation type = ResourceLocation.tryParse(tag.getString("road_type"));
         int width = Math.max(1, tag.getInt("width"));
-        Map<ResourceLocation, RoadBlockRole> roles = new LinkedHashMap<>();
+        Map<ResourceLocation, Set<RoadBlockRole>> roles = new LinkedHashMap<>();
         ListTag roleList = tag.getList("block_roles", Tag.TAG_COMPOUND);
         for (int i = 0; i < roleList.size(); i++) {
             CompoundTag role = roleList.getCompound(i);
             ResourceLocation block = ResourceLocation.tryParse(role.getString("block"));
-            if (block != null) roles.put(block, RoadBlockRole.fromName(role.getString("role")));
+            if (block != null) roles.computeIfAbsent(block, ignored -> EnumSet.noneOf(RoadBlockRole.class))
+                    .add(RoadBlockRole.fromName(role.getString("role")));
         }
         List<LaneDefinition> lanes = new ArrayList<>();
         ListTag laneList = tag.getList("lanes", Tag.TAG_COMPOUND);

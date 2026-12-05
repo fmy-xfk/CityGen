@@ -25,6 +25,8 @@ public final class CityGenNetwork {
     public static final ResourceLocation OPEN_TEMPLATE_SCREEN = CityGen.id("open_template_screen");
     /** S2C：打开道路工具 GUI */
     public static final ResourceLocation OPEN_ROAD_BUILDER = CityGen.id("open_road_builder");
+    /** S2C：模板保存校验结果（携带本地化 Component） */
+    public static final ResourceLocation SAVE_TEMPLATE_RESULT = CityGen.id("save_road_template_result");
 
     public interface ServerReceiver {
         void receive(ServerPlayer player, FriendlyByteBuf buf);

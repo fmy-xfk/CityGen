@@ -114,7 +114,7 @@ public final class RoadTemplateManager {
             StructureTemplate structure,
             net.minecraft.core.Direction.Axis axis,
             net.minecraft.resources.ResourceLocation roadType,
-            Map<net.minecraft.resources.ResourceLocation, RoadBlockRole> blockRoles,
+            Map<net.minecraft.resources.ResourceLocation, java.util.Set<RoadBlockRole>> blockRoles,
             RoadProfile profile,
             List<LaneDefinition> lanes
     ) {

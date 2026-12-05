@@ -12,6 +12,7 @@ import cn.myfrank.citygen.road.junction.JunctionDetector;
 import cn.myfrank.citygen.road.junction.JunctionPlan;
 import cn.myfrank.citygen.road.junction.JunctionGeometry;
 import cn.myfrank.citygen.road.junction.JunctionRasterizer;
+import cn.myfrank.citygen.road.RoadBlockRole;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,7 +65,12 @@ public final class RoadBuilder {
         boolean alongX = template.axis() == Direction.Axis.X;
 
         Map<Integer, List<RoadTemplate.LocalBlock>> sections = new HashMap<>();
-        for (RoadTemplate.LocalBlock block : template.blocks()) {
+        List<RoadTemplate.LocalBlock> templateBlocks = template.blocks();
+        List<Integer> roadMarkingTracks = templateBlocks.stream()
+                .filter(block -> block.hasRole(RoadBlockRole.ROAD_MARKING))
+                .map(block -> alongX ? block.z() : block.x())
+                .distinct().sorted().toList();
+        for (RoadTemplate.LocalBlock block : templateBlocks) {
             int forward = alongX ? block.x() : block.z();
             sections.computeIfAbsent(forward, key -> new ArrayList<>()).add(block);
         }
@@ -139,12 +145,24 @@ public final class RoadBuilder {
                 template.surfaceYOffset(),
                 template.maxBlockYOffset(),
                 placedGeometryPath,
-                true);
+                true,
+                template.blockRoles(),
+                template.lanes(),
+                template.yOffsetForRole(RoadBlockRole.SIDEWALK),
+                template.yOffsetForRole(RoadBlockRole.CURB),
+                template.yOffsetForRole(RoadBlockRole.ROAD_MARKING),
+                template.yOffsetForRole(RoadBlockRole.BICYCLE_LANE),
+                roadMarkingTracks);
         RoadNetworkData network = RoadNetworkData.get(level);
-        List<JunctionGeometry> junctionGeometry = JunctionDetector.detectNewRoad(network.roads(), segment);
-        List<JunctionPlan> junctionPlans = JunctionRasterizer.rasterize(junctionGeometry);
+        List<RoadSegment> roadNetworkSnapshot = new ArrayList<>(network.roads());
+        List<JunctionGeometry> junctionGeometry = JunctionDetector.detectNewRoad(roadNetworkSnapshot, segment);
+        roadNetworkSnapshot.add(segment);
+        // Include smooth continuation segments whose shared endpoint lies in this junction.
+        // The detector suppresses those collinear seams as non-junctions, but their approaches
+        // still need crosswalk generation and old-marking cleanup.
+        List<JunctionPlan> junctionPlans = JunctionRasterizer.rasterize(junctionGeometry, roadNetworkSnapshot);
         network.addRoad(segment);
-        int junctionBlocks = JunctionBuilder.fillWithStone(level, junctionPlans, network.roads());
+        int junctionBlocks = JunctionBuilder.build(level, junctionPlans, network.roads());
         return new Result(segment, sectionsPlaced, placed, junctionPlans.size(), junctionBlocks);
     }
 
